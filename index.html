@@ -391,11 +391,11 @@ const grid=new Map(),CELL=40,ck=(x,z)=>Math.floor(x/CELL)+','+Math.floor(z/CELL)
 footprints.forEach(f=>{for(let x=Math.floor(f.bb[0]/CELL);x<=Math.floor(f.bb[2]/CELL);x++)for(let z=Math.floor(f.bb[1]/CELL);z<=Math.floor(f.bb[3]/CELL);z++){const k=x+','+z;(grid.get(k)||grid.set(k,[]).get(k)).push(f)}});
 function blocked(x,z){const fs=grid.get(ck(x,z));if(!fs)return false;for(const f of fs){if(x<f.bb[0]-.4||x>f.bb[2]+.4||z<f.bb[1]-.4||z>f.bb[3]+.4)continue;if(inPoly(x,z,f.ring))return true}return false}
 const clear=(x,z,r)=>{if(blocked(x,z))return false;for(let a=0;a<8;a++)if(blocked(x+Math.cos(a*.785)*r,z+Math.sin(a*.785)*r))return false;return true};
-function freeSpotNear(c){for(let r=0;r<400;r+=3)for(let a=0;a<24;a++){const x=c.x+Math.cos(a/24*6.283)*r,z=c.z+Math.sin(a/24*6.283)*r;if(clear(x,z,6)&&clear(x,z,12))return new THREE.Vector3(x,hAt(x,z)+EYE,z)}return new THREE.Vector3(0,EYE,0)}
+function freeSpotNear(c){for(let r=0;r<400;r+=3)for(let a=0;a<24;a++){const x=c.x+Math.cos(a/24*6.283)*r,z=c.z+Math.sin(a/24*6.283)*r;if(clear(x,z,6)&&clear(x,z,12)&&!treePos.some(t=>(t[0]-x)**2+(t[1]-z)**2<36))return new THREE.Vector3(x,hAt(x,z)+EYE,z)}return new THREE.Vector3(0,EYE,0)}
 let savedP,savedT;
 function startWalk(from){
   walking=true;savedP=camera.position.clone();savedT=orbit.target.clone();orbit.enabled=false;fly=null;if(selected)tint(selected,false);
-  const c=from||(selected?selected.userData.center:new THREE.Vector3(0,0,0));const p=freeSpotNear(c);camera.position.copy(p);camera.lookAt(c.x,p.y+6,c.z);
+  const c=from||(selected?selected.userData.center:new THREE.Vector3(0,0,0));const p=freeSpotNear(c);camera.position.copy(p);{const dx=c.x-p.x,dz=c.z-p.z,d=Math.hypot(dx,dz)||1;camera.lookAt(p.x+dx/d*20,p.y+1.5,p.z+dz/d*20)}
   camera.fov=72;camera.near=0.1;camera.updateProjectionMatrix();Object.assign(sun.shadow.camera,{left:-160,right:160,top:160,bottom:-160});sun.shadow.camera.updateProjectionMatrix();
   $('orbitui').style.display='none';$('walkui').style.display='block';$('tip').style.display='none';
   labels.forEach(l=>{l.material.depthTest=true;l.scale.multiplyScalar(.4);l.position.y-=5});setSky();$('lock').style.display='grid'}
