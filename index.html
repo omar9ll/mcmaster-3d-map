@@ -147,8 +147,15 @@ function wallMat(col,campus){
 const roofMat=new THREE.MeshStandardMaterial({color:0x6d6a66,roughness:.95});
 const roofHouse=new THREE.MeshStandardMaterial({color:0x5a4a42,roughness:.95});
 
+// McMaster building codes (OSM often lacks them)
+const CODES={'Arthur Bourns Building':'ABB','Burke Science Building':'BSB','Information Technology Building':'ITB','John Hodgins Engineering Building':'JHE','Engineering Technology Building':'ETB',
+ 'Michael G. DeGroote Centre for Learning and Discovery':'MDCL','Togo Salmon Hall':'TSH','Kenneth Taylor Hall':'KTH','McMaster University Student Centre':'MUSC','Life Sciences Building':'LSB',
+ 'General Sciences Building':'GS','Chester New Hall':'CNH','University Hall':'UH','Hamilton Hall':'HH','Tandem Accelerator Building':'TAB','Nuclear Research Building':'NRB',
+ 'Psychology Building':'PC','Institute for Applied Health Sciences':'IAHS','L.R. Wilson Hall':'LRW','Peter George Centre for Living and Learning':'PGCLL','Mills Memorial Library':'MILLS',
+ 'H.G. Thode Library of Science & Engineering':'THODE','DeGroote School of Business':'DSB','Gilmour Hall':'GH','Health Sciences Library':'HSL'};
 const buildings=[],footprints=[];
 D.B.forEach((b,i)=>{
+  if(!b.r&&CODES[b.n])b.r=CODES[b.n];
   const ring=pts(b.o);if(ring.length<4)return;
   const sh=new THREE.Shape(ring.map(([x,z])=>new THREE.Vector2(x,-z)));
   (b.i||[]).forEach(h=>{const hr=pts(h);if(hr.length>3)sh.holes.push(new THREE.Path(hr.map(([x,z])=>new THREE.Vector2(x,-z))))});
@@ -336,6 +343,7 @@ function frame(){
   }
   sun.position.set(camera.position.x-700,900,camera.position.z+500);sun.target.position.set(camera.position.x,0,camera.position.z);
   sky.position.copy(camera.position);
+  if(showLabels){const lim=walking?220:(orbit.target.distanceTo(camera.position)<900?650:0);for(const l of labels)l.visible=l.position.distanceTo(camera.position)<lim}
   renderer.render(scene,camera);requestAnimationFrame(frame);
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
