@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>McMaster 3D Campus Map</title>
+<style>
+  :root{--bg:#0b0b0d;--fg:#ededed;--mut:#8a8a92;--acc:#7a003c;--gold:#fdbf57}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+  #app{position:fixed;inset:0}
+  .panel{position:fixed;background:rgba(15,15,18,.88);backdrop-filter:blur(10px);border:1px solid #26262c;border-radius:14px}
+  #top{top:14px;left:14px;padding:12px 14px;width:min(340px,calc(100vw - 28px))}
+  #top h1{font-size:16px;margin-bottom:8px}
+  #top h1 b{color:var(--gold)}
+  #q{width:100%;background:#1a1a1f;border:1px solid #2c2c33;color:var(--fg);border-radius:9px;padding:9px 11px;font-size:15px;outline:none}
+  #res{max-height:220px;overflow:auto;margin-top:6px}
+  #res div{padding:7px 9px;border-radius:8px;cursor:pointer}
+  #res div:hover{background:#25252b}
+  #res small{color:var(--mut)}
+  #info{bottom:14px;left:14px;padding:12px 14px;min-width:220px;display:none}
+  #info h2{font-size:16px;color:var(--gold)}
+  #info p{color:var(--mut);margin-top:4px}
+  #btns{top:14px;right:14px;padding:6px;display:flex;gap:6px}
+  #btns button{background:#1f1f25;border:1px solid #2c2c33;color:var(--fg);border-radius:8px;padding:8px 11px;cursor:pointer;font-size:13px}
+  #load{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:9;font-size:15px;color:var(--mut);text-align:center;padding:20px}
+  #tip{position:fixed;pointer-events:none;background:#000c;padding:4px 8px;border-radius:6px;font-size:12px;display:none}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="load">Loading McMaster from OpenStreetMap…</div>
+<div class="panel" id="top"><h1>McMaster <b>3D</b> Campus</h1><input id="q" placeholder="Search a building (e.g. ITB, Mills, JHE)" autocomplete="off"><div id="res"></div></div>
+<div class="panel" id="btns"><button id="night">🌙 Night</button><button id="reset">Reset view</button></div>
+<div class="panel" id="info"><h2 id="iname"></h2><p id="imeta"></p></div>
+<div id="tip"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+// ---- campus bounding box (south, west, north, east) and projection ----
+const BBOX=[43.2550,-79.9290,43.2690,-79.9090];
+const C={lat:43.2620,lon:-79.9190};
+const M_LAT=111320, M_LON=111320*Math.cos(C.lat*Math.PI/180);
+const proj=(lat,lon)=>[(lon-C.lon)*M_LON,-(lat-C.lat)*M_LAT]; // x east, z south
+
+const QUERY=`[out:json][timeout:30];(
+ way["building"](${BBOX});
+ way["highway"~"footway|path|pedestrian|steps|service|residential|tertiary|secondary|cycleway"](${BBOX});
+ way["leisure"~"park|pitch|garden"](${BBOX});
+ way["landuse"~"grass|recreation_ground"](${BBOX});
+ way["natural"~"wood|water"](${BBOX});
+);out geom tags;`;
+
+async function getData(){
+  try{const c=localStorage.getItem('macmap-osm');if(c)return JSON.parse(c)}catch{}
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(QUERY)});
+  if(!r.ok)throw Error('Overpass error '+r.status);
+  const j=await r.json();
+  try{localStorage.setItem('macmap-osm',JSON.stringify(j))}catch{}
+  return j;
+}
+
+// ---- scene ----
+const app=document.getElementById('app');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,1,8000);
+const HOME=new THREE.Vector3(-520,620,720);
+camera.position.copy(HOME);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.maxPolarAngle=Math.PI*0.47;controls.minDistance=60;controls.maxDistance=2600;
+
+const hemi=new THREE.HemisphereLight(0xbfd9ff,0x3a4a2a,0.9);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(-600,900,400);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-1100,right:1100,top:1100,bottom:-1100,far:3000});sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-0.0004;
+scene.add(sun);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:0x5d6b4c,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+let night=false;
+function setSky(){
+  scene.background=new THREE.Color(night?0x070a14:0x9cc8ee);
+  scene.fog=new THREE.Fog(scene.background,1800,5000);
+  hemi.intensity=night?0.25:0.9;sun.intensity=night?0.15:1.6;
+  buildings.forEach(b=>b.material.emissive.setHex(night?0x332211:0x000000));
+  document.getElementById('night').textContent=night?'☀️ Day':'🌙 Night';
+}
+
+// ---- build geometry from OSM ----
+const buildings=[];
+const shapeFrom=g=>{const s=new THREE.Shape();g.forEach((p,i)=>{const[x,z]=proj(p.lat,p.lon);i?s.lineTo(x,-z):s.moveTo(x,-z)});return s};
+const height=t=>{const h=parseFloat(t.height);if(h>0)return h;const l=parseFloat(t['building:levels']);if(l>0)return l*3.6+1;return 10};
+const PAL=[0xd9cfc1,0xcabfae,0xb9ad9b,0xe2dacd,0xc4b8a6];
+
+function build(data){
+  const paths=[],roads=[];
+  for(const w of data.elements){
+    if(w.type!=='way'||!w.geometry||w.geometry.length<2)continue;
+    const t=w.tags||{};
+    if(t.building){
+      if(w.geometry.length<4)continue;
+      const h=height(t);
+      const geo=new THREE.ExtrudeGeometry(shapeFrom(w.geometry),{depth:h,bevelEnabled:false});
+      geo.rotateX(-Math.PI/2);
+      const mat=new THREE.MeshStandardMaterial({color:PAL[w.id%PAL.length],roughness:.85});
+      const m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;
+      m.userData={col:PAL[w.id%PAL.length],name:t.name||t['addr:housename']||'',ref:t.ref||t['building:ref']||'',h,kind:t.building};
+      scene.add(m);buildings.push(m);
+    }else if(t.highway){
+      const pts=w.geometry.map(p=>{const[x,z]=proj(p.lat,p.lon);return new THREE.Vector3(x,0.4,z)});
+      (/footway|path|pedestrian|steps|cycleway/.test(t.highway)?paths:roads).push(pts);
+    }else{
+      if(w.geometry.length<4)continue;
+      const water=t.natural==='water',wood=t.natural==='wood';
+      const geo=new THREE.ShapeGeometry(shapeFrom(w.geometry));geo.rotateX(-Math.PI/2);
+      const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:water?0x3d6f9e:wood?0x3f5a34:0x6f8d4f,roughness:1}));
+      m.position.y=water?0.15:0.1;m.receiveShadow=true;scene.add(m);
+    }
+  }
+  const lines=(arr,color,y)=>{const seg=[];arr.forEach(p=>{for(let i=1;i<p.length;i++)seg.push(p[i-1].x,y,p[i-1].z,p[i].x,y,p[i].z)});
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(seg,3));scene.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color})))};
+  lines(roads,0x9a9a9a,0.5);lines(paths,0xf1e6c8,0.6);
+  setSky();
+}
+
+// ---- interaction ----
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+const tip=document.getElementById('tip');
+let hovered=null,selected=null;
+const label=u=>u.name?(u.ref?`${u.name} (${u.ref})`:u.name):(u.ref||'Building');
+function pick(e){
+  mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(mouse,camera);
+  return ray.intersectObjects(buildings,false)[0]?.object||null;
+}
+renderer.domElement.addEventListener('pointermove',e=>{
+  const b=pick(e);
+  if(hovered&&hovered!==selected)hovered.material.color.setHex(hovered.userData.col);
+  hovered=b;
+  if(b){if(b!==selected)b.material.color.setHex(0xf0c987);tip.style.display='block';tip.style.left=e.clientX+12+'px';tip.style.top=e.clientY+12+'px';tip.textContent=label(b.userData)}
+  else tip.style.display='none';
+});
+renderer.domElement.addEventListener('click',e=>{const b=pick(e);if(b)select(b)});
+function select(b){
+  if(selected)selected.material.color.setHex(selected.userData.col);
+  selected=b;b.material.color.setHex(0x7a003c);
+  document.getElementById('info').style.display='block';
+  document.getElementById('iname').textContent=label(b.userData);
+  document.getElementById('imeta').textContent=`~${Math.round(b.userData.h)} m tall · ${b.userData.kind==='yes'?'building':b.userData.kind}`;
+  flyTo(b);
+}
+let fly=null;
+function flyTo(b){
+  b.geometry.computeBoundingBox();const c=b.geometry.boundingBox.getCenter(new THREE.Vector3());
+  fly={t:0,fromP:camera.position.clone(),fromT:controls.target.clone(),toT:c,toP:c.clone().add(new THREE.Vector3(-140,170,190))};
+}
+// search
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{
+  const s=q.value.trim().toLowerCase();
+  if(!s){res.innerHTML='';return}
+  const hits=buildings.filter(b=>(b.userData.name+' '+b.userData.ref).toLowerCase().includes(s)&&(b.userData.name||b.userData.ref)).slice(0,8);
+  res.innerHTML='';
+  hits.forEach(b=>{const d=document.createElement('div');d.textContent=b.userData.name||b.userData.ref;
+    if(b.userData.ref&&b.userData.name){const sm=document.createElement('small');sm.textContent=' '+b.userData.ref;d.append(sm)}
+    d.onclick=()=>{select(b);res.innerHTML='';q.value=label(b.userData)};res.append(d)});
+});
+document.getElementById('night').onclick=()=>{night=!night;setSky()};
+document.getElementById('reset').onclick=()=>{fly={t:0,fromP:camera.position.clone(),fromT:controls.target.clone(),toT:new THREE.Vector3(),toP:HOME.clone()}};
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+(function loop(){
+  if(fly){fly.t=Math.min(1,fly.t+0.02);const k=1-(1-fly.t)**3;
+    camera.position.lerpVectors(fly.fromP,fly.toP,k);controls.target.lerpVectors(fly.fromT,fly.toT,k);if(fly.t>=1)fly=null}
+  controls.update();renderer.render(scene,camera);requestAnimationFrame(loop);
+})();
+
+getData().then(d=>{build(d);document.getElementById('load').remove()})
+ .catch(e=>{document.getElementById('load').textContent='Could not load map data ('+e.message+'). Check your connection and refresh.'});
+</script>
+</body>
+</html>
