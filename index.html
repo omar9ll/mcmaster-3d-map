@@ -395,7 +395,7 @@ function freeSpotNear(c){for(let r=0;r<400;r+=3)for(let a=0;a<24;a++){const x=c.
 let savedP,savedT;
 function startWalk(from){
   walking=true;savedP=camera.position.clone();savedT=orbit.target.clone();orbit.enabled=false;fly=null;if(selected)tint(selected,false);
-  const c=from||(selected?selected.userData.center:new THREE.Vector3(0,0,0));const p=freeSpotNear(c);camera.position.copy(p);window.__walk={p:p.toArray(),h:hAt(p.x,p.z),c:c.toArray()};{const dx=c.x-p.x,dz=c.z-p.z,d=Math.hypot(dx,dz)||1;camera.lookAt(p.x+dx/d*20,p.y+1.5,p.z+dz/d*20)}
+  const c=from||(selected?selected.userData.center:new THREE.Vector3(0,0,0));const p=freeSpotNear(c);camera.position.copy(p);{let dx=c.x-p.x,dz=c.z-p.z,d=Math.hypot(dx,dz);if(d<1){dx=0;dz=-1;d=1}camera.lookAt(p.x+dx/d*20,p.y+1.5,p.z+dz/d*20)}
   camera.fov=72;camera.near=0.1;camera.updateProjectionMatrix();Object.assign(sun.shadow.camera,{left:-160,right:160,top:160,bottom:-160});sun.shadow.camera.updateProjectionMatrix();
   $('orbitui').style.display='none';$('walkui').style.display='block';$('tip').style.display='none';
   labels.forEach(l=>{l.material.depthTest=true;l.scale.multiplyScalar(.4);l.position.y-=5});setSky();$('lock').style.display='grid'}
