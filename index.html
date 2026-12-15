@@ -153,7 +153,7 @@ const flatLayer=new THREE.Group();world.add(flatLayer);   // map-style ground ov
 /* ============ load everything in parallel ============ */
 lmsg('Loading campus data, terrain and imagery…');
 const [D,TER,IMG]=await Promise.all([
-  fetch('campus.json').then(r=>{if(!r.ok)throw Error('campus.json '+r.status);return r.json()}).catch(e=>{lmsg('Could not load campus.json ('+e.message+'). Run from a web server.');throw e}),
+  fetch('campus.json?v=3').then(r=>{if(!r.ok)throw Error('campus.json '+r.status);return r.json()}).catch(e=>{lmsg('Could not load campus.json ('+e.message+'). Run from a web server.');throw e}),
   timeout(loadTerrain().catch(()=>null),15000),
   timeout(loadImagery(Math.min(8192,renderer.capabilities.maxTextureSize)).catch(()=>null),25000)
 ]);
@@ -242,7 +242,8 @@ D.B.forEach((b,i)=>{
   if(!b.p&&parts.length){const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);const bb=[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)];
     if(parts.some(([x,z])=>x>bb[0]&&x<bb[2]&&z>bb[1]&&z<bb[3]&&inPoly(x,z,ring))){footprints.push({ring,bb,name:b.n||b.r,mesh:null});return}}
   let gmin=Infinity;for(const[x,z]of ring)gmin=Math.min(gmin,hAt(x,z));
-  const house=HOUSE.test(b.k),small=ring.length<=9;
+  const small=ring.length<=9,ar=Math.abs(area2(ring));
+  const house=HOUSE.test(b.k)||(b.k==='yes'&&!b.n&&!b.a&&ar<260&&(b.l||0)<=3);
   let H=bHeight(b);const base=b.mh||0;
   let rs=b.rs;if(!rs&&house&&small)rs=(i%3===0)?'gabled':'hipped';if(rs==='flat'||rs==='skillion')rs='';
   let rh=0;if(rs){const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);rh=b.rh||Math.min(4,Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))*.35);if(!b.h)H=Math.max(base+2.5,H-rh*.5)}
@@ -250,7 +251,7 @@ D.B.forEach((b,i)=>{
   const sh=new THREE.Shape(ring.map(([x,z])=>new THREE.Vector2(x,-z)));
   (b.i||[]).forEach(h=>{const hr=pts(h);if(hr.length>3)sh.holes.push(new THREE.Path(hr.map(([x,z])=>new THREE.Vector2(x,-z))))});
   const geo=new THREE.ExtrudeGeometry(sh,{depth:wall,bevelEnabled:false});geo.rotateX(-Math.PI/2);geo.translate(0,gmin+(base?base:-1.5),0);
-  const campusB=!house&&b.a!=='parking'&&b.k!=='parking';const col=bColor(b,i);
+  const campusB=!house&&b.a!=='parking'&&b.k!=='parking';const col=house&&!b.c&&!b.m?pickC(HOUSEC,i):bColor(b,i);
   const m=new THREE.Mesh(geo,[rs?roofFlat:roofFlat,wallMat(col,campusB)]);m.castShadow=m.receiveShadow=true;
   geo.computeBoundingBox();const top=gmin+H;
   m.userData={n:b.n,r:b.r,h:H,k:b.k,col,campus:campusB,top,center:geo.boundingBox.getCenter(new THREE.Vector3())};
@@ -287,6 +288,7 @@ const treePos=[];for(let i=0;i<D.T.length;i+=2)treePos.push([D.T[i]*S,D.T[i+1]*S
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 D.A.filter(a=>a.t==='wood').forEach(a=>{const r=pts(a.o),xs=r.map(p=>p[0]),zs=r.map(p=>p[1]);const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
   const n=Math.min(300,Math.round((x1-x0)*(z1-z0)/800));for(let k=0;k<n*3&&treePos.length<3200;k++){const x=x0+rnd()*(x1-x0),z=z0+rnd()*(z1-z0);if(inPoly(x,z,r))treePos.push([x,z])}});
+for(let k=treePos.length-1;k>=0;k--){const[x,z]=treePos[k];if(!(x>EXT.x0&&x<EXT.x1&&z>EXT.z0&&z<EXT.z1))treePos.splice(k,1)}
 {const n=treePos.length,dm=new THREE.Object3D();
   const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.25,.35,3,6).translate(0,1.5,0),new THREE.MeshStandardMaterial({color:0x5b4331}),n);
   const crown=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.6,1).translate(0,5,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),n);
@@ -441,7 +443,7 @@ function frame(){
     if(fly){fly.t=Math.min(1,fly.t+dt*1.1);const k=1-(1-fly.t)**3;camera.position.lerpVectors(fly.fp,fly.tp,k);orbit.target.lerpVectors(fly.ft,fly.tt,k);if(fly.t>=1)fly=null}
     orbit.update();
   }
-  if(showLabels){const lim=walking?220:(orbit.target.distanceTo(camera.position)<900?650:0);for(const l of labels)l.visible=l.position.distanceTo(camera.position)<lim}
+  if(showLabels){const lim=walking?200:(orbit.target.distanceTo(camera.position)<900?480:0);for(const l of labels)l.visible=l.position.distanceTo(camera.position)<lim}
   sun.position.set(camera.position.x-700,camera.position.y*0+900,camera.position.z+500);sun.target.position.set(camera.position.x,0,camera.position.z);sky.position.copy(camera.position);
   if(photo&&photoOn){camera.updateMatrixWorld();photo.update()}
   renderer.render(scene,camera);requestAnimationFrame(frame)}
