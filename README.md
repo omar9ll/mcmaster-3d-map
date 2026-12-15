@@ -1,12 +1,17 @@
 # McMaster 3D Campus
 
-Explore McMaster University in 3D: fly over campus, search buildings, and **walk around in first person**.
+Explore McMaster University in 3D: real terrain, satellite imagery, 1,500+ buildings, an optional Google photoreal mode, and **a first-person walk mode**.
 
 **Live:** https://omar9ll.github.io/mcmaster-3d-map/
 
 Built with Three.js and OpenStreetMap data. No framework, no build step.
 
 ## Features
+- **Real terrain** from AWS Terrain Tiles (Terrarium-encoded PNGs decoded in the browser); buildings, roads, trees and the walker all sit on the slope down to Cootes
+- **Satellite imagery** (Esri World Imagery, zoom 18 ≈ 0.6 m/px) stitched into one texture and mapped onto the terrain with Web Mercator UVs; toggle to a stylised map look
+- **Photoreal mode**: Google Photorealistic 3D Tiles via `3d-tiles-renderer`, re-oriented into the same local frame (bring your own Map Tiles API key, stored only in your browser)
+- **Pitched roofs** (gabled/hipped/pyramidal/dome) from OSM `roof:shape`, with procedural roofs for houses; `building:part` support for towers on podiums
+- **Street furniture**: 140+ street lamps that light up at night, benches, bike racks, bins and building entrances from OSM nodes
 - **1,500+ buildings** extruded from OpenStreetMap footprints, including multipolygon buildings with courtyards (e.g. ABB); heights from `height` / `building:levels` tags
 - **Materials and colours**: brick, limestone, concrete and glass palettes from `building:material`, with a procedural window texture that lights up at night
 - **Roads and sidewalks as real-width ribbons** (by road class), dashed centre lines on main roads, plazas, parking lots, sports fields, the running track, woods and water
