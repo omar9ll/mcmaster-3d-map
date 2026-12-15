@@ -1,27 +1,31 @@
-# McMaster 3D Campus Map
+# McMaster 3D Campus
 
-Interactive 3D map of McMaster University's campus in the browser. Live: **https://omar9ll.github.io/mcmaster-3d-map/**
+Explore McMaster University in 3D: fly over campus, search buildings, and **walk around in first person**.
 
-Built with Three.js and live OpenStreetMap data. No build step, one HTML file.
+**Live:** https://omar9ll.github.io/mcmaster-3d-map/
+
+Built with Three.js and OpenStreetMap data. No framework, no build step.
 
 ## Features
-- Pulls every campus building, footpath, road and green space from OpenStreetMap (Overpass API) and caches it locally
-- Extrudes building footprints into 3D using OSM `height` / `building:levels` tags, with shadows
-- Orbit, zoom and tilt; hover for names; click a building to highlight it and fly the camera there
-- Building search (e.g. "ITB", "Mills") and a day/night toggle
+- **1,500+ buildings** extruded from OpenStreetMap footprints, including multipolygon buildings with courtyards (e.g. ABB); heights from `height` / `building:levels` tags
+- **Materials and colours**: brick, limestone, concrete and glass palettes from `building:material`, with a procedural window texture that lights up at night
+- **Roads and sidewalks as real-width ribbons** (by road class), dashed centre lines on main roads, plazas, parking lots, sports fields, the running track, woods and water
+- **2,000+ trees**: mapped trees plus procedurally scattered forest, rendered with `InstancedMesh`
+- **Walk mode (first person)**: WASD + mouse look (Pointer Lock), sprint, footprint collision via a spatial hash + point-in-polygon tests, live "near" building HUD and a rotating minimap
+- Search (by code or name), click-to-select with camera fly-to, floating building labels, day/night
 
 ## How it works
-1. Overpass query for the campus bounding box (`way["building"]`, footways, roads, parks, water)
-2. Lat/lon projected to local metres around a centre point (equirectangular)
-3. Footprints turned into `THREE.Shape` → `ExtrudeGeometry`; paths drawn as `LineSegments`
-4. Raycasting for hover/click picking; eased camera fly-to
+1. `campus.json` is a compact export of an Overpass query for the campus bounding box: coordinates are projected to local metres (equirectangular around a centre point) and stored as 0.5 m integers (~430 KB, 1.6 MB → gzip ~110 KB)
+2. Buildings: `THREE.Shape` (+ holes) → `ExtrudeGeometry`, with a roof/wall material split and shared materials
+3. Roads/paths: polylines widened into triangle strips and merged into one geometry per style
+4. Collision: building footprints are bucketed into a 40 m grid; each step tests nearby polygons and slides along the free axis
 
 ## Run locally
 ```bash
-python3 -m http.server 8000   # then open http://localhost:8000
+python3 -m http.server 8000   # open http://localhost:8000
 ```
 
 ## Roadmap
-- Hand-curated building codes and heights
-- A* walking routes between buildings with walk-time estimates
+- A* walking directions between buildings with walk-time estimates
 - Animated students moving between classes at class-change times
+- Indoor floors for key buildings
